@@ -6,10 +6,10 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf8");
 
-function browser() {
+function browser(root = null) {
   const context = vm.createContext({
     FormData, AbortController,
-    document: { querySelector: () => null, addEventListener: () => {} },
+    document: { querySelector: () => root, addEventListener: () => {} },
     window: { matchMedia: () => ({ matches: true }) },
     // Leave startup session loading pending; these tests supply their own dashboard.
     fetch: () => new Promise(() => {})
@@ -21,6 +21,37 @@ function browser() {
   }`, context);
   return context;
 }
+
+test("revisiting December shows saved bookings before refresh and ignores a late January response", async () => {
+  const body = {}, status = {}, title = {};
+  const panel = {isConnected:true, querySelector: key => key === ".calendar-body" ? body : key === "h2" ? title : status};
+  const c = browser({querySelector: () => panel});
+  vm.runInContext(`renderShell = renderTopbar = () => ""; todayIso = () => "2026-12-01";
+    `, c);
+  const requests = new Map();
+  c.api = url => new Promise(resolve => requests.set(url.split("=")[1], resolve));
+  const finish = async (month, name) => {
+    const resolve = requests.get(month);
+    requests.delete(month);
+    resolve([{name, date:month+"-01", portion:"PM"}]);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  const tap = move => panel.onclick({target:{closest:() => ({dataset:{month:move}})}});
+  c.renderTeamCalendar();
+  await finish("2026-12", "December booking");
+  tap("1");
+  await finish("2027-01", "January booking");
+  tap("1");
+  await finish("2027-02", "February booking");
+  tap("-1");
+  tap("-1");
+  assert.match(body.innerHTML, /December booking/);
+  assert.equal(status.textContent, "");
+  await finish("2026-12", "Updated booking");
+  await finish("2027-01", "Late January booking");
+  assert.match(body.innerHTML, /Updated booking/);
+  assert.doesNotMatch(body.innerHTML, /Late January booking/);
+});
 
 test("employee balance cards lead with days and keep approvals separate from pending", () => {
   const c = browser();

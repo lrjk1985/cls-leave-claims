@@ -3407,6 +3407,8 @@ function renderTeamCalendar() {
   let month = todayIso().slice(0, 7);
   let version = 0;
   const cache = new Map(), pending = new Map();
+  const viewed = new Set();
+  const historyLimit = 6;
   const monthDate = value => new Date(value + "-01T12:00:00Z");
   const format = (date, options) => date.toLocaleDateString("en-SG", { ...options, timeZone: "UTC" });
   function shifted(value, delta) {
@@ -3417,7 +3419,7 @@ function renderTeamCalendar() {
   function read(key) {
     if (!pending.has(key)) {
       pending.set(key, api("/api/team-calendar?month=" + key).then(entries => {
-        if (panel.isConnected && [month, shifted(month, -1), shifted(month, 1)].includes(key)) cache.set(key, entries);
+        if (panel.isConnected && (viewed.has(key) || key === shifted(month, -1) || key === shifted(month, 1))) cache.set(key, entries);
         return entries;
       }).finally(() => pending.delete(key)));
     }
@@ -3445,7 +3447,10 @@ function renderTeamCalendar() {
   async function load() {
     const current = ++version, selected = month, first = monthDate(selected);
     const neighbors = [shifted(selected, 1), shifted(selected, -1)];
-    for (const key of cache.keys()) if (key !== selected && !neighbors.includes(key)) cache.delete(key);
+    viewed.delete(selected);
+    viewed.add(selected);
+    if (viewed.size > historyLimit) viewed.delete(viewed.values().next().value);
+    for (const key of cache.keys()) if (!viewed.has(key) && !neighbors.includes(key)) cache.delete(key);
     const cached = cache.get(selected);
     const status = panel.querySelector('[role="status"]');
     panel.querySelector("h2").textContent = format(first, { month: "long", year: "numeric" });
