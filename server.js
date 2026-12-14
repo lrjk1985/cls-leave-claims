@@ -4347,6 +4347,15 @@ async function decideLeaveRequest(db, reviewer, requestId, body) {
   }, {
     attachments
   });
+  if (request.status === "approved" && reviewer.id !== request.employeeId) {
+    addEmail(db, {
+      recipientId: reviewer.id,
+      type: "leave_approval_confirmation",
+      subject: `Leave approval confirmed: ${employee?.name || "employee"}`,
+      body: `You approved leave for ${employee?.name || "the employee"} from ${request.startDate} to ${request.endDate} (${leavePortionLabel(request.dayPortion)}, ${request.days} day(s)). No further action is needed.`,
+      relatedId: request.id
+    });
+  }
   console.log(`[Leave decision] ${employee ? employee.name : request.employeeId}: ${request.status}`);
   return request;
 }

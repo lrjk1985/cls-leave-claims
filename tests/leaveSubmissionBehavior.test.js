@@ -91,6 +91,10 @@ test("OIL approval retains usage while rejection releases it", async () => {
     const { db, employee, manager } = fixture();
     const request = await submit(db, employee, "2026-09-15");
     await __test.decideLeaveRequest(db, manager, request.id, { status: decision });
+    const confirmations = db.emails.filter(email => email.type === "leave_approval_confirmation");
+    assert.deepEqual(confirmations.map(email => [email.recipientId, email.relatedId]),
+      decision === "approved" ? [[manager.id, request.id]] : []);
+    assert.equal(db.emails.filter(email => email.type === "leave_decided" && email.recipientId === employee.id).length, 1);
     if (decision === "approved") {
       await assert.rejects(submit(db, employee, "2026-09-17"), /Insufficient Off-in-Lieu/);
     } else {
